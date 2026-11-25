@@ -1,4 +1,5 @@
 #include "wlf/platform/wlf_backend.h"
+#include "wlf/utils/wlf_timer.h"
 #include "wlf/config.h"
 #include "wlf/platform/wlf_theme.h"
 #include "wlf/utils/wlf_linked_list.h"
@@ -33,6 +34,7 @@ void wlf_backend_init(struct wlf_backend *backend,
 	wlf_signal_init(&backend->events.output_added);
 	wlf_signal_init(&backend->events.output_removed);
 	wlf_linked_list_init(&backend->outputs);
+	wlf_linked_list_init(&backend->timers);
 }
 
 struct wlf_backend *wlf_backend_autocreate(void) {
@@ -102,6 +104,10 @@ void wlf_backend_destroy(struct wlf_backend *backend) {
 
 	wlf_signal_emit_mutable(&backend->events.destroy, NULL);
 	assert(wlf_linked_list_empty(&backend->events.destroy.listener_list));
+	while (!wlf_linked_list_empty(&backend->timers)) {
+		struct wlf_timer *timer = wlf_container_of(backend->timers.next, timer, link);
+		wlf_timer_destroy(timer);
+	}
 	wlf_theme_destroy(backend->theme);
 	backend->theme = NULL;
 	free(backend->event_sources);
@@ -145,6 +151,10 @@ bool wlf_backend_add_event_source(struct wlf_backend *backend,
 		backend->event_source_capacity = new_capacity;
 	}
 
+	if (backend->next_event_source_id == UINT64_MAX) {
+		return false;
+	}
+	backend->event_sources[backend->event_source_count].id = ++backend->next_event_source_id;
 	backend->event_sources[backend->event_source_count].fd = fd;
 	backend->event_sources[backend->event_source_count].events = events;
 	backend->event_sources[backend->event_source_count].dispatch = dispatch;

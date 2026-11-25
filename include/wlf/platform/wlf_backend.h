@@ -91,6 +91,7 @@ struct wlf_backend {
 	} features; /**< Backend capability flags. */
 
 	struct {
+		uint64_t id; /**< Unique registration identity for event source snapshots */
 		int fd;  /**< File descriptor to monitor */
 		short events;  /**< poll(2) event mask */
 		wlf_backend_event_source_dispatch_t dispatch;  /**< Event callback */
@@ -110,6 +111,9 @@ struct wlf_backend {
 	 * Each backend implementation can store its private data here.
 	 */
 	void *data;
+
+	uint64_t next_event_source_id; /**< Last allocated event source identity */
+	struct wlf_linked_list timers; /**< List of timers destroyed during backend teardown */
 
 	struct wlf_linked_list outputs;  /**< Managed output list */
 };

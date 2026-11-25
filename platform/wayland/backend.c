@@ -970,9 +970,13 @@ static void backend_exe(struct wlf_backend *backend) {
 			}
 		}
 
-		size_t nfds = 1 + backend->event_source_count;
+		size_t source_count = backend->event_source_count;
+		size_t nfds = 1 + source_count;
 		struct pollfd *fds = calloc(nfds, sizeof(struct pollfd));
-		if (fds == NULL) {
+		uint64_t *source_ids = calloc(nfds, sizeof(*source_ids));
+		if (fds == NULL || source_ids == NULL) {
+			free(fds);
+			free(source_ids);
 			wlf_log_errno(WLF_ERROR, "Failed to allocate pollfd array");
 			wl_display_cancel_read(wayland_backend->display);
 			break;
@@ -981,7 +985,8 @@ static void backend_exe(struct wlf_backend *backend) {
 		fds[0].fd = wayland_fd;
 		fds[0].events = POLLIN;
 
-		for (size_t i = 0; i < backend->event_source_count; ++i) {
+		for (size_t i = 0; i < source_count; ++i) {
+			source_ids[i] = backend->event_sources[i].id;
 			fds[i + 1].fd = backend->event_sources[i].fd;
 			fds[i + 1].events = backend->event_sources[i].events;
 		}
@@ -990,12 +995,14 @@ static void backend_exe(struct wlf_backend *backend) {
 		if (poll_ret < 0) {
 			if (errno == EINTR) {
 				wl_display_cancel_read(wayland_backend->display);
+				free(source_ids);
 				free(fds);
 				continue;
 			}
 
 			wlf_log_errno(WLF_ERROR, "poll() failed in Wayland event loop");
 			wl_display_cancel_read(wayland_backend->display);
+			free(source_ids);
 			free(fds);
 			break;
 		}
@@ -1003,6 +1010,7 @@ static void backend_exe(struct wlf_backend *backend) {
 		if ((fds[0].revents & (POLLIN | POLLERR | POLLHUP | POLLNVAL)) != 0) {
 			if (wl_display_read_events(wayland_backend->display) == -1) {
 				wlf_log(WLF_ERROR, "Failed to read Wayland events");
+				free(source_ids);
 				free(fds);
 				break;
 			}
@@ -1010,20 +1018,21 @@ static void backend_exe(struct wlf_backend *backend) {
 			wl_display_cancel_read(wayland_backend->display);
 		}
 
-		for (size_t i = 0; i < backend->event_source_count; ++i) {
+		for (size_t i = 0; backend->running && i < source_count; ++i) {
 			if (fds[i + 1].revents == 0) {
 				continue;
 			}
-
-			if (backend->event_sources[i].dispatch != NULL) {
-				backend->event_sources[i].dispatch(
-					backend,
-					backend->event_sources[i].fd,
-					(uint32_t)fds[i + 1].revents,
-					backend->event_sources[i].data);
+			for (size_t j = 0; j < backend->event_source_count; ++j) {
+				if (source_ids[i] == backend->event_sources[j].id) {
+					backend->event_sources[j].dispatch(backend,
+						fds[i + 1].fd, (uint32_t)fds[i + 1].revents,
+						backend->event_sources[j].data);
+					break;
+				}
 			}
 		}
 
+		free(source_ids);
 		free(fds);
 	}
 

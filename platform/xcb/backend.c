@@ -67,16 +67,12 @@ static void backend_exe(struct wlf_backend *base) {
 		size_t source_count = base->event_source_count;
 		struct pollfd *fds = calloc(source_count + 1, sizeof(*fds));
 		/* External callbacks may change the event-source array. */
-		size_t source_size = source_count * sizeof(*base->event_sources);
-		void *sources = malloc(source_size ? source_size : 1);
-		if (frames == NULL || fds == NULL || sources == NULL) {
+		uint64_t *source_ids = calloc(source_count ? source_count : 1, sizeof(*source_ids));
+		if (frames == NULL || fds == NULL || source_ids == NULL) {
 			free(frames);
 			free(fds);
-			free(sources);
+			free(source_ids);
 			break;
-		}
-		if (source_count > 0) {
-			memcpy(sources, base->event_sources, source_size);
 		}
 		size_t n = 0;
 		wlf_linked_list_for_each(window, &backend->windows, link) {
@@ -87,6 +83,7 @@ static void backend_exe(struct wlf_backend *base) {
 		fds[0] = (struct pollfd){ .fd = xcb_get_file_descriptor(backend->xcb),
 			.events = POLLIN };
 		for (size_t i = 0; i < source_count; i++) {
+			source_ids[i] = base->event_sources[i].id;
 			fds[i + 1] = (struct pollfd){ .fd = base->event_sources[i].fd,
 				.events = base->event_sources[i].events };
 		}
@@ -103,8 +100,7 @@ static void backend_exe(struct wlf_backend *base) {
 				continue;
 			}
 			for (size_t j = 0; j < base->event_source_count; j++) {
-				if (memcmp((char *)sources + i * sizeof(*base->event_sources),
-						&base->event_sources[j], sizeof(*base->event_sources)) == 0) {
+				if (source_ids[i] == base->event_sources[j].id) {
 					base->event_sources[j].dispatch(base, fds[i + 1].fd,
 						fds[i + 1].revents, base->event_sources[j].data);
 					break;
@@ -127,7 +123,7 @@ static void backend_exe(struct wlf_backend *base) {
 				}
 			}
 		}
-		free(sources);
+		free(source_ids);
 		free(fds);
 		free(frames);
 	}

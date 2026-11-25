@@ -12,3 +12,11 @@ foreach example, info : utils_examples
 		dependencies: [wlframe] + info.get('dep', []),
 	)
 endforeach
+
+if is_linux
+	executable(
+		'utils_timer_test',
+		'utils_timer_test.c',
+		dependencies: [wlframe],
+	)
+endif

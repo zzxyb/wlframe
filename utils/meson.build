@@ -1,6 +1,7 @@
 wlf_files += files(
 	'wlf_linked_list.c',
 	'wlf_time.c',
+	'wlf_timer.c',
 	'wlf_log.c',
 	'wlf_signal.c',
 	'wlf_utils.c',
