@@ -21,3 +21,5 @@ wlf_files += files(
 )
 
 subdir('protocols')
+
+subdir('wallpaper')

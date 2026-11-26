@@ -1,2 +1,3 @@
 option('examples', type: 'boolean', value: true, description: 'Build example applications')
 option('documentation', description: 'Build the documentation (requires Doxygen)', type: 'feature', value: 'disabled')
+option('video-wallpaper', type: 'feature', value: 'auto', description: 'Build the Wayland VA-API video wallpaper module')

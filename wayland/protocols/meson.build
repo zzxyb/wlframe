@@ -75,6 +75,6 @@ foreach name, path : protocols
 	)
 	wlf_files += client_header
 
-	protocols_code = { name: code }
-	protocols_client_header = { name: client_header }
+	protocols_code += { name: code }
+	protocols_client_header += { name: client_header }
 endforeach
