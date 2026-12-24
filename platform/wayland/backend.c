@@ -958,6 +958,10 @@ static void backend_exe(struct wlf_backend *backend) {
 			break;
 		}
 
+		// A close or capture-stopped callback may have quit the loop.
+		if (!backend->running) {
+			break;
+		}
 		if (wl_display_flush(wayland_backend->display) == -1 && errno != EAGAIN) {
 			wlf_log_errno(WLF_ERROR, "Failed to flush Wayland display");
 			break;

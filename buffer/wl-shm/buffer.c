@@ -17,10 +17,42 @@
 #include <sys/mman.h>
 #include <unistd.h>
 #include <time.h>
+#include <pthread.h>
+#include <limits.h>
 
 #include <wayland-client-protocol.h>
 
 #define RANDNAME_PATTERN "/wlframe-XXXXXX"
+
+// Keep wl_proxy user data and tags available for application listeners.
+struct registered_buffer {
+	struct wlf_wl_shm_buffer shm;
+	struct wl_list link;
+};
+
+static struct wl_list buffers = { &buffers, &buffers };
+static pthread_mutex_t buffers_mutex = PTHREAD_MUTEX_INITIALIZER;
+
+struct wl_buffer *wlf_buffer_get_wl_buffer(struct wlf_buffer *buffer) {
+	if (buffer == NULL || !wlf_buffer_is_wl_shm(buffer)) {
+		return NULL;
+	}
+	return wlf_wl_shm_buffer_from_buffer(buffer)->wl_buffer;
+}
+
+struct wlf_buffer *wlf_buffer_try_from_wl_buffer(struct wl_buffer *proxy) {
+	struct wlf_buffer *result = NULL;
+	struct registered_buffer *entry;
+	pthread_mutex_lock(&buffers_mutex);
+	wl_list_for_each(entry, &buffers, link) {
+		if (entry->shm.wl_buffer == proxy) {
+			result = wlf_buffer_lock(&entry->shm.base);
+			break;
+		}
+	}
+	pthread_mutex_unlock(&buffers_mutex);
+	return result;
+}
 
 static int get_min_stride(uint32_t format, int width) {
 	// Simple implementation for common formats
@@ -47,6 +79,11 @@ static void buffer_destroy(struct wlf_buffer *buffer) {
 	struct wlf_wl_shm_buffer *shm_buffer =
 		wlf_wl_shm_buffer_from_buffer(buffer);
 
+	struct registered_buffer *entry = wl_container_of(shm_buffer, entry, shm);
+	pthread_mutex_lock(&buffers_mutex);
+	wl_list_remove(&entry->link);
+	pthread_mutex_unlock(&buffers_mutex);
+	wlf_buffer_finish(buffer);
 	wl_buffer_destroy(shm_buffer->wl_buffer);
 	munmap(shm_buffer->data, shm_buffer->size);
 	close(shm_buffer->shm.fd);
@@ -77,17 +114,21 @@ static const struct wlf_buffer_impl buffer_impl = {
 
 struct wlf_wl_shm_buffer *wlf_wl_shm_buffer_create(struct wlf_wl_shm_allocator *alloc,
 		int width, int height, uint32_t format) {
+	if (alloc == NULL || alloc->wl_shm == NULL || width <= 0 ||
+			height <= 0 || width > INT32_MAX / 4) {
+		return NULL;
+	}
 	int stride = get_min_stride(format, width);
-	if (stride < 0) {
+	if (stride <= 0 || height > INT32_MAX / stride) {
 		return NULL;
 	}
 
-	struct wlf_wl_shm_buffer *buffer = calloc(1, sizeof(*buffer));
-	if (buffer == NULL) {
+	struct registered_buffer *entry = calloc(1, sizeof(*entry));
+	if (entry == NULL) {
 		return NULL;
 	}
 
-	wlf_buffer_init(&buffer->base, &buffer_impl, width, height);
+	struct wlf_wl_shm_buffer *buffer = &entry->shm;
 
 	buffer->size = stride * height;
 	buffer->shm.fd = wlf_allocate_shm_file(buffer->size);
@@ -131,6 +172,11 @@ struct wlf_wl_shm_buffer *wlf_wl_shm_buffer_create(struct wlf_wl_shm_allocator *
 		free(buffer);
 		return NULL;
 	}
+
+	wlf_buffer_init(&buffer->base, &buffer_impl, width, height);
+	pthread_mutex_lock(&buffers_mutex);
+	wl_list_insert(&buffers, &entry->link);
+	pthread_mutex_unlock(&buffers_mutex);
 
 	wlf_log(WLF_DEBUG, "Allocated %dx%d Wayland SHM buffer with format 0x%08X, stride %d",
 		width, height, format, stride);

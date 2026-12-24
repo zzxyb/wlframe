@@ -233,6 +233,7 @@ void wlf_zwlr_layer_surface_v1_set_exclusive_edge(
 	assert(surface);
 	assert(surface->base);
 
+#ifdef ZWLR_LAYER_SURFACE_V1_SET_EXCLUSIVE_EDGE_SINCE_VERSION
 	if (surface->version <
 		ZWLR_LAYER_SURFACE_V1_SET_EXCLUSIVE_EDGE_SINCE_VERSION) {
 		wlf_log(WLF_ERROR,
@@ -241,6 +242,9 @@ void wlf_zwlr_layer_surface_v1_set_exclusive_edge(
 		return;
 	}
 	zwlr_layer_surface_v1_set_exclusive_edge(surface->base, (uint32_t)edge);
+#else
+	wlf_log(WLF_ERROR, "set_exclusive_edge requires wlr-layer-shell v5 headers");
+#endif
 }
 
 void wlf_zwlr_layer_surface_v1_destroy(struct wlf_zwlr_layer_surface_v1 *surface) {

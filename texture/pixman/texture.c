@@ -52,7 +52,43 @@ static uint32_t pixman_texture_preferred_read_format(struct wlf_texture *wlf_tex
 	return get_drm_format_from_pixman(pixman_format);
 }
 
+static bool update_from_buffer(struct wlf_texture *base, struct wlf_buffer *buffer,
+		const pixman_region32_t *damage) {
+	struct wlf_pixman_texture *texture = wlf_pixman_texture_from_texture(base);
+	const struct wlf_pixel_format_info *info = texture->format_info;
+	if (!texture->data || info->block_width != 1 || info->block_height != 1) {
+		return false;
+	}
+	void *src;
+	size_t stride;
+	uint32_t fmt;
+	if (!wlf_buffer_begin_data_ptr_access(buffer, WLF_BUFFER_DATA_PTR_ACCESS_READ,
+			&src, &fmt, &stride)) {
+		return false;
+	}
+	size_t bpp = info->bytes_per_block;
+	size_t dst_stride = pixman_image_get_stride(texture->image);
+	bool ok = fmt == info->format && stride >= base->width * bpp;
+	if (ok) {
+		pixman_box32_t full = {0, 0, base->width, base->height};
+		int n = 1;
+		const pixman_box32_t *boxes = damage ?
+			pixman_region32_rectangles(damage, &n) : &full;
+		for (int i = 0; i < n; i++) {
+			const pixman_box32_t *r = &boxes[i];
+			size_t offset = r->x1 * bpp;
+			for (int y = r->y1; y < r->y2; y++) {
+				memcpy((uint8_t *)texture->data + y * dst_stride + offset,
+					(const uint8_t *)src + y * stride + offset, (r->x2 - r->x1) * bpp);
+			}
+		}
+	}
+	wlf_buffer_end_data_ptr_access(buffer);
+	return ok;
+}
+
 static const struct wlf_texture_impl texture_impl = {
+	.update_from_buffer = update_from_buffer,
 	.read_pixels = texture_read_pixels,
 	.preferred_read_format = pixman_texture_preferred_read_format,
 	.destroy = texture_destroy,

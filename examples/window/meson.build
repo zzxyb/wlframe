@@ -29,3 +29,9 @@ if is_linux
 		)
 	endforeach
 endif
+
+if is_linux
+	scene_buffer_test = executable('scene_buffer_test', 'scene_buffer_test.c',
+		dependencies: [wlframe, wayland_client, drm], install: false)
+	test('scene_buffer', scene_buffer_test)
+endif

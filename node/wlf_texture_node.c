@@ -1,5 +1,7 @@
 #include "wlf/node/wlf_texture_node.h"
 #include "wlf/scene/wlf_scene.h"
+#include "wlf/node/wlf_scene_buffer.h"
+#include "wlf/window/wlf_window.h"
 #include "wlf/utils/wlf_log.h"
 #include "wlf/utils/wlf_utils.h"
 
@@ -117,10 +119,26 @@ static const struct wlf_scene_node_impl texture_node_impl = {
 	.render = scene_node_render,
 };
 
+static void texture_node_init(struct wlf_texture_node *node,
+		struct wlf_scene_node *parent, struct wlf_texture *texture,
+		int x, int y, uint32_t width, uint32_t height) {
+	wlf_scene_node_init(&node->base, &texture_node_impl, parent);
+	node->base.state.x = x;
+	node->base.state.y = y;
+	node->base.state.width = width == 0 && texture ? texture->width : width;
+	node->base.state.height = height == 0 && texture ? texture->height : height;
+	node->filter_mode = WLF_SCALE_FILTER_BILINEAR;
+	node->blend_mode = WLF_RENDER_BLEND_MODE_PREMULTIPLIED;
+	node->renderer_destroy.notify = handle_renderer_destroy;
+	wlf_linked_list_init(&node->renderer_destroy.link);
+	texture_node_set_texture_internal(node, texture);
+	wlf_scene_node_update(&node->base, NULL);
+}
+
 struct wlf_texture_node *wlf_texture_node_create(
 		struct wlf_scene_node *parent, struct wlf_texture *texture,
 		int x, int y, uint32_t width, uint32_t height) {
-	if (parent == NULL || texture == NULL) {
+	if (parent == NULL) {
 		return NULL;
 	}
 	struct wlf_texture_node *node = calloc(1, sizeof(*node));
@@ -129,18 +147,7 @@ struct wlf_texture_node *wlf_texture_node_create(
 		return NULL;
 	}
 
-	wlf_scene_node_init(&node->base, &texture_node_impl, parent);
-	node->base.state.x = x;
-	node->base.state.y = y;
-	node->base.state.width = width > 0 ? width : texture->width;
-	node->base.state.height = height > 0 ? height : texture->height;
-	node->filter_mode = WLF_SCALE_FILTER_BILINEAR;
-	node->blend_mode = WLF_RENDER_BLEND_MODE_PREMULTIPLIED;
-	node->renderer_destroy.notify = handle_renderer_destroy;
-	wlf_linked_list_init(&node->renderer_destroy.link);
-	node->texture = texture;
-	wlf_signal_add(&texture->renderer->events.destroy, &node->renderer_destroy);
-	wlf_scene_node_update(&node->base, NULL);
+	texture_node_init(node, parent, texture, x, y, width, height);
 	return node;
 }
 
@@ -227,4 +234,116 @@ static void scene_node_render(struct wlf_render_list_entry *entry,
 		data->scene->texture_pass, data->target, &render_region,
 		entry->x, entry->y);
 	pixman_region32_fini(&render_region);
+}
+
+static struct wlf_texture *snapshot_buffer(struct wlf_scene_node *parent,
+		struct wlf_buffer *buffer) {
+	if (parent == NULL || parent->window == NULL ||
+			parent->window->state.renderer == NULL || buffer->accessing_data_ptr) {
+		return NULL;
+	}
+	return wlf_texture_from_buffer(parent->window->state.renderer, buffer);
+}
+
+struct wlf_scene_buffer *wlf_scene_buffer_create(
+		struct wlf_scene_node *parent, struct wlf_buffer *buffer) {
+	if (parent == NULL) {
+		return NULL;
+	}
+	struct wlf_scene_buffer *node = calloc(1, sizeof(*node));
+	if (node == NULL) {
+		return NULL;
+	}
+	struct wlf_texture *texture = buffer ? snapshot_buffer(parent, buffer) : NULL;
+	if (buffer != NULL && texture == NULL) {
+		free(node);
+		return NULL;
+	}
+	texture_node_init(&node->texture_node, parent, texture, 0, 0, 0, 0);
+	return node;
+}
+
+bool wlf_scene_buffer_set_buffer(struct wlf_scene_buffer *node,
+		struct wlf_buffer *buffer) {
+	if (node == NULL) {
+		return false;
+	}
+	struct wlf_texture_node *texture_node = &node->texture_node;
+	struct wlf_texture *texture = buffer ?
+		snapshot_buffer(&texture_node->base, buffer) : NULL;
+	if (buffer != NULL && texture == NULL) {
+		return false;
+	}
+	texture_node_set_texture_internal(texture_node, texture);
+	wlf_texture_node_set_dest_size(texture_node, node->dst_width, node->dst_height);
+	return true;
+}
+
+void wlf_scene_buffer_set_dest_size(struct wlf_scene_buffer *node,
+		uint32_t width, uint32_t height) {
+	if (node == NULL) {
+		return;
+	}
+	node->dst_width = width;
+	node->dst_height = height;
+	wlf_texture_node_set_dest_size(&node->texture_node, width, height);
+}
+
+static void damage_texture(struct wlf_texture_node *node,
+		const pixman_region32_t *damage) {
+	struct wlf_scene_node *base = &node->base;
+	int x, y;
+	if (!base->scene || texture_node_invisible(base) ||
+			!wlf_scene_node_coords(base, &x, &y)) {
+		return;
+	}
+	int64_t sw = node->texture->width, sh = node->texture->height;
+	int64_t dw = base->state.width, dh = base->state.height;
+	// Include neighbours sampled by bilinear filtering and round outwards.
+	int pad = node->filter_mode == WLF_SCALE_FILTER_BILINEAR;
+	pixman_region32_t scaled;
+	pixman_region32_init(&scaled);
+	int count;
+	const pixman_box32_t *boxes = pixman_region32_rectangles(damage, &count);
+	for (int i = 0; i < count; i++) {
+		const pixman_box32_t *r = &boxes[i];
+		int x1 = (r->x1 > pad ? r->x1 - pad : 0) * dw / sw;
+		int y1 = (r->y1 > pad ? r->y1 - pad : 0) * dh / sh;
+		int x2 = ((r->x2 < sw ? r->x2 + pad : sw) * dw + sw - 1) / sw;
+		int y2 = ((r->y2 < sh ? r->y2 + pad : sh) * dh + sh - 1) / sh;
+		pixman_region32_union_rect(&scaled, &scaled, x1, y1, x2 - x1, y2 - y1);
+	}
+	pixman_region32_translate(&scaled, x, y);
+	pixman_region32_intersect(&scaled, &scaled, &base->state.visible);
+	wlf_scene_damage(base->scene, &scaled);
+	pixman_region32_fini(&scaled);
+}
+
+bool wlf_scene_buffer_set_buffer_with_damage(struct wlf_scene_buffer *node,
+		struct wlf_buffer *buffer, const pixman_region32_t *damage) {
+	if (!node || !buffer || !damage) {
+		return wlf_scene_buffer_set_buffer(node, buffer);
+	}
+	struct wlf_texture_node *n = &node->texture_node;
+	if (!n->texture || n->texture->width != buffer->width ||
+			n->texture->height != buffer->height || !n->base.window ||
+			n->base.window->state.renderer != n->texture->renderer) {
+		return wlf_scene_buffer_set_buffer(node, buffer);
+	}
+	if (buffer->accessing_data_ptr) {
+		return false;
+	}
+	pixman_region32_t clipped;
+	pixman_region32_init(&clipped);
+	pixman_region32_intersect_rect(&clipped, damage, 0, 0, buffer->width, buffer->height);
+	bool ok = true;
+	if (!pixman_region32_empty(&clipped)) {
+		if (wlf_texture_update_from_buffer(n->texture, buffer, &clipped)) {
+			damage_texture(n, &clipped);
+		} else {
+			ok = wlf_scene_buffer_set_buffer(node, buffer);
+		}
+	}
+	pixman_region32_fini(&clipped);
+	return ok;
 }

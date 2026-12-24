@@ -120,4 +120,13 @@ int wlf_allocate_shm_file(size_t size);
  */
 bool wlf_allocate_shm_file_pair(size_t size, int *rw_fd_ptr, int *ro_fd_ptr);
 
+/** Borrow the Wayland proxy for a wlframe SHM buffer, or NULL.
+ * Keep the buffer alive until the compositor has finished writing. */
+struct wl_buffer *wlf_buffer_get_wl_buffer(struct wlf_buffer *buffer);
+
+/** Look up a live wlframe SHM proxy. Returns NULL for foreign proxies.
+ * The caller must keep the proxy alive during lookup and call
+ * wlf_buffer_unlock() on the returned buffer after use. */
+struct wlf_buffer *wlf_buffer_try_from_wl_buffer(struct wl_buffer *proxy);
+
 #endif // BUFFER_WLF_WL_SHM_BUFFER_H
