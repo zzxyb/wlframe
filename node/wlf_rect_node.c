@@ -5,7 +5,7 @@
 
 #include <assert.h>
 #include <stdlib.h>
-#include <string.h>
+#include <math.h>
 
 static void scene_node_render(struct wlf_render_list_entry *entry,
 	const struct wlf_render_data *data);
@@ -21,14 +21,46 @@ static void rect_node_get_size(struct wlf_scene_node *node,
 	*height = node->state.height;
 }
 
+static float clamp_radius(const struct wlf_rect_node *rect, float radius) {
+	const struct wlf_scene_node_state *state = &rect->base.state;
+	return isfinite(radius) && radius > 0 ?
+		fminf(radius, fminf(state->width, state->height) * 0.5f) : 0;
+}
+
+static void corner_region(pixman_region32_t *region, struct wlf_scene_node *node,
+		int x, int y, int corner, float radius, int padding) {
+	int extent = (int)ceilf(radius) + padding;
+	int width = fmin(extent, node->state.width);
+	int height = fmin(extent, node->state.height);
+	if (corner & 1) {
+		x += node->state.width - width;
+	}
+	if (corner & 2) {
+		y += node->state.height - height;
+	}
+	pixman_region32_init_rect(region, x, y, width, height);
+}
+
 static void scene_node_opaque_region(struct wlf_scene_node *node,
 		int x, int y, pixman_region32_t *opaque) {
 	struct wlf_rect_node *rect = wlf_rect_node_from_node(node);
 	if (node->state.opacity != 1.0f || rect->color.a != 1.0) {
 		return;
 	}
-	pixman_region32_union_rect(opaque, opaque, x, y,
-		node->state.width, node->state.height);
+	pixman_region32_t solid;
+	pixman_region32_init_rect(&solid, x, y, node->state.width, node->state.height);
+	const float radii[] = { rect->top_left_radius, rect->top_right_radius,
+		rect->bottom_left_radius, rect->bottom_right_radius };
+	for (int i = 0; i < 4; i++) {
+		if (radii[i] > 0) {
+			pixman_region32_t cutout;
+			corner_region(&cutout, node, x, y, i, clamp_radius(rect, radii[i]), 1);
+			pixman_region32_subtract(&solid, &solid, &cutout);
+			pixman_region32_fini(&cutout);
+		}
+	}
+	pixman_region32_union(opaque, opaque, &solid);
+	pixman_region32_fini(&solid);
 }
 
 static bool rect_node_invisible(struct wlf_scene_node *node) {
@@ -155,6 +187,45 @@ void wlf_rect_node_set_color(struct wlf_rect_node *rect,
 	pixman_region32_fini(&damage);
 }
 
+static bool set_radius(struct wlf_rect_node *rect, float *current,
+		float radius, int corner) {
+	radius = clamp_radius(rect, radius);
+	if (*current == radius) {
+		return false;
+	}
+	float extent = fmaxf(*current, radius);
+	*current = radius;
+
+	struct wlf_scene_node *node = &rect->base;
+	int x, y;
+	if (node->scene && wlf_scene_node_coords(node, &x, &y)) {
+		/* A changed corner can reveal the nodes underneath it. */
+		wlf_scene_recalculate_visibility(node->scene);
+		pixman_region32_t damage;
+		corner_region(&damage, node, x, y, corner, extent, 2);
+		pixman_region32_intersect(&damage, &damage, &node->state.visible);
+		wlf_scene_damage(node->scene, &damage);
+		pixman_region32_fini(&damage);
+	}
+	return true;
+}
+
+bool wlf_rect_node_set_top_left_radius(struct wlf_rect_node *rect, float radius) {
+	return rect != NULL && set_radius(rect, &rect->top_left_radius, radius, 0);
+}
+
+bool wlf_rect_node_set_top_right_radius(struct wlf_rect_node *rect, float radius) {
+	return rect != NULL && set_radius(rect, &rect->top_right_radius, radius, 1);
+}
+
+bool wlf_rect_node_set_bottom_left_radius(struct wlf_rect_node *rect, float radius) {
+	return rect != NULL && set_radius(rect, &rect->bottom_left_radius, radius, 2);
+}
+
+bool wlf_rect_node_set_bottom_right_radius(struct wlf_rect_node *rect, float radius) {
+	return rect != NULL && set_radius(rect, &rect->bottom_right_radius, radius, 3);
+}
+
 bool wlf_scene_node_is_rect(const struct wlf_scene_node *node) {
 	return node != NULL && node->impl == &rect_node_impl;
 }
@@ -186,6 +257,12 @@ static void rect_node_render_at(struct wlf_rect_node *rect,
 		.color = color,
 		.clip = clip,
 		.blend_mode = rect->blend_mode,
+		.radii = {
+			clamp_radius(rect, rect->top_left_radius),
+			clamp_radius(rect, rect->top_right_radius),
+			clamp_radius(rect, rect->bottom_left_radius),
+			clamp_radius(rect, rect->bottom_right_radius),
+		},
 	};
 	wlf_render_pass_add_rect(pass, render_target_info, &options);
 }

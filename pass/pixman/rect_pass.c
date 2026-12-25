@@ -23,6 +23,52 @@ static void pixman_rect_pass_destroy(struct wlf_rect_pass *pass) {
 	free(pass);
 }
 
+/* Composite only the clipped corner pixels through an antialiasing mask.
+ * The remaining region can still use the unmasked solid fill. */
+static void render_corner(pixman_image_t *dst, pixman_image_t *solid,
+		pixman_region32_t *remaining, int x, int y, int width, int height,
+		int corner, double radius) {
+	bool right = corner & 1, bottom = corner & 2;
+	int size = (int)ceil(radius);
+	int cx = right ? x + width : x;
+	int cy = bottom ? y + height : y;
+	pixman_region32_t region;
+	pixman_region32_init(&region);
+	pixman_region32_intersect_rect(&region, remaining,
+		right ? cx - size : cx, bottom ? cy - size : cy, size, size);
+	int count;
+	pixman_box32_t *boxes = pixman_region32_rectangles(&region, &count);
+	for (int i = 0; i < count; i++) {
+		const pixman_box32_t *b = &boxes[i];
+		int w = b->x2 - b->x1, h = b->y2 - b->y1;
+		pixman_image_t *mask = pixman_image_create_bits(PIXMAN_a8, w, h, NULL, 0);
+		if (!mask) {
+			wlf_log(WLF_ERROR, "failed to allocate pixman corner mask");
+			continue;
+		}
+		uint8_t *row = (uint8_t *)pixman_image_get_data(mask);
+		for (int j = 0; j < h; j++) {
+			double dy = fmax(0, radius - fabs(b->y1 + j + 0.5 - cy));
+			dy *= dy;
+			for (int k = 0; k < w; k++) {
+				double dx = fmax(0, radius - fabs(b->x1 + k + 0.5 - cx));
+				dx *= dx;
+				double coverage = radius + 0.5 - sqrt(sqrt(dx * dx + dy * dy));
+				row[k] = (uint8_t)(255 * fmin(1, fmax(0, coverage)) + 0.5);
+			}
+			row += pixman_image_get_stride(mask);
+		}
+		pixman_image_composite32(PIXMAN_OP_OVER, solid, mask, dst,
+			0, 0, 0, 0, b->x1, b->y1, w, h);
+		pixman_image_unref(mask);
+		pixman_region32_t drawn;
+		pixman_region32_init_rect(&drawn, b->x1, b->y1, w, h);
+		pixman_region32_subtract(remaining, remaining, &drawn);
+		pixman_region32_fini(&drawn);
+	}
+	pixman_region32_fini(&region);
+}
+
 static void pixman_rect_pass_render(struct wlf_rect_pass *pass,
 		struct wlf_render_target_info *render_target_info,
 		const struct wlf_render_rect_options *options) {
@@ -64,9 +110,7 @@ static void pixman_rect_pass_render(struct wlf_rect_pass *pass,
 		pixman_region32_copy(&clipped_region, &rect_region);
 	}
 
-	int nrects = 0;
-	pixman_box32_t *rects = pixman_region32_rectangles(&clipped_region, &nrects);
-	if (nrects <= 0) {
+	if (!pixman_region32_not_empty(&clipped_region)) {
 		goto out;
 	}
 
@@ -83,7 +127,17 @@ static void pixman_rect_pass_render(struct wlf_rect_pass *pass,
 		goto out;
 	}
 
-	pixman_op_t op = options->blend_mode == WLF_RENDER_BLEND_MODE_NONE ?
+	bool rounded = false;
+	for (int i = 0; i < 4; i++) {
+		if (options->radii[i] > 0) {
+			rounded = true;
+			render_corner(target->buffer->image, solid, &clipped_region,
+				x, y, width, height, i, options->radii[i] * scale);
+		}
+	}
+	int nrects;
+	pixman_box32_t *rects = pixman_region32_rectangles(&clipped_region, &nrects);
+	pixman_op_t op = !rounded && options->blend_mode == WLF_RENDER_BLEND_MODE_NONE ?
 		PIXMAN_OP_SRC : PIXMAN_OP_OVER;
 	for (int i = 0; i < nrects; i++) {
 		const pixman_box32_t *r = &rects[i];

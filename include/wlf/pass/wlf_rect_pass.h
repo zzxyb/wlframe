@@ -30,6 +30,7 @@ struct wlf_render_rect_options {
 	struct wlf_color color;                /**< Source fill color */
 	const pixman_region32_t *clip;         /**< Clip region, leave NULL to disable clipping */
 	enum wlf_render_blend_mode blend_mode; /**< Color blend mode */
+	float radii[4]; /**< Logical radii in top-left, top-right, bottom-left, bottom-right order. */
 };
 
 struct wlf_rect_pass;

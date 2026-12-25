@@ -25,6 +25,10 @@ struct wlf_rect_node {
 	struct wlf_scene_node base; /**< Generic wlf_scene_node interface. */
 	struct wlf_color color; /**< Text or fill color. */
 	enum wlf_render_blend_mode blend_mode; /**< Blending mode used when rendering the node. */
+	float top_left_radius; /**< Top left radius in logical pixels. */
+	float top_right_radius; /**< Top right radius in logical pixels. */
+	float bottom_left_radius; /**< Bottom left radius in logical pixels. */
+	float bottom_right_radius; /**< Bottom right radius in logical pixels. */
 };
 
 /**
@@ -50,6 +54,19 @@ struct wlf_rect_node *wlf_rect_node_create(struct wlf_scene_node *parent,
  */
 void wlf_rect_node_set_color(struct wlf_rect_node *rect,
 	const struct wlf_color *color);
+
+/**
+ * @name Corner radii
+ * Set a radius in logical pixels, limited to half the shorter side.
+ * Negative and non-finite values reset the corner to square.
+ * Each setter returns true only when the radius changes.
+ * @{
+ */
+bool wlf_rect_node_set_top_left_radius(struct wlf_rect_node *rect, float radius);
+bool wlf_rect_node_set_top_right_radius(struct wlf_rect_node *rect, float radius);
+bool wlf_rect_node_set_bottom_left_radius(struct wlf_rect_node *rect, float radius);
+bool wlf_rect_node_set_bottom_right_radius(struct wlf_rect_node *rect, float radius);
+/** @} */
 
 /**
  * @brief Checks whether a scene node is a rectangle node.

@@ -26,6 +26,8 @@
 
 struct render_state {
 	struct wlf_rect_node *rect;
+	struct wlf_listener frame_done;
+	int radius_frame;
 	struct wlf_text_node *text;
 	struct wlf_texture_node *image;
 	struct wlf_rect_shape_node *rounded_rect;
@@ -47,6 +49,23 @@ struct render_state {
 	} event_test;
 };
 
+static void update_rect_radii(struct render_state *render) {
+	/* Keep the four corners distinct as they shrink to zero and grow back. */
+	float scale = fabsf(render->radius_frame - 72.0f) / 72.0f;
+	wlf_rect_node_set_top_left_radius(render->rect, 12.0f * scale);
+	wlf_rect_node_set_top_right_radius(render->rect, 32.0f * scale);
+	wlf_rect_node_set_bottom_left_radius(render->rect, 48.0f * scale);
+	wlf_rect_node_set_bottom_right_radius(render->rect, 72.0f * scale);
+}
+
+static void handle_frame_done(struct wlf_listener *listener, void *data) {
+	WLF_UNUSED(data);
+	struct render_state *render = wlf_container_of(listener, render, frame_done);
+	render->radius_frame = (render->radius_frame + 1) % 144;
+	update_rect_radii(render);
+	wlf_window_schedule_frame(render->rect->base.scene->window);
+}
+
 static void set_event_test_color(struct render_state *render,
 		struct wlf_color color) {
 	wlf_rect_node_set_color(render->event_test.background, &color);
@@ -55,6 +74,13 @@ static void set_event_test_color(struct render_state *render,
 static void update_event_test_color(struct render_state *render) {
 	bool active = render->event_test.event_node->pointer_inside ||
 		render->event_test.active_touches > 0;
+	/* Exercise transitions between square and rounded opaque corners. */
+	struct wlf_rect_node *background = render->event_test.background;
+	float radius = active ? 29.0f : 0.0f;
+	wlf_rect_node_set_top_left_radius(background, radius);
+	wlf_rect_node_set_top_right_radius(background, radius);
+	wlf_rect_node_set_bottom_left_radius(background, radius);
+	wlf_rect_node_set_bottom_right_radius(background, radius);
 	set_event_test_color(render, active ?
 		wlf_color_from_rgb8(55, 145, 245) :
 		wlf_color_from_rgb8(70, 75, 88));
@@ -214,6 +240,8 @@ int main(int argc, char *argv[]) {
 		wlf_backend_destroy(backend);
 		return EXIT_FAILURE;
 	}
+	update_rect_radii(&render);
+
 	struct wlf_color text_color = wlf_color_from_rgb8(245, 248, 255);
 	render.text = wlf_text_node_create(&tree->base, 45, 55,
 		"wlframe text node\n中文 fallback · ffi\nمرحبا بالعالم",
@@ -326,10 +354,13 @@ int main(int argc, char *argv[]) {
 	}
 	wlf_log(WLF_INFO, "Displaying image: %s", image_path);
 
+	render.frame_done.notify = handle_frame_done;
+	wlf_signal_add(&scene->events.frame_done, &render.frame_done);
 	wlf_window_show(window);
 	wlf_log(WLF_INFO, "Backend started successfully");
 
 	wlf_backend_exe(backend);
+	wlf_linked_list_remove(&render.frame_done.link);
 	finish_event_node_test(&render);
 	wlf_window_destroy(window);
 	wlf_renderer_destroy(renderer);

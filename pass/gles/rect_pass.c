@@ -17,6 +17,8 @@ struct wlf_gles_rect_pass {
 	GLint attrib_pos;
 	GLint uniform_viewport;
 	GLint uniform_color;
+	GLint uniform_box;
+	GLint uniform_radii;
 };
 
 static GLuint compile_shader(GLenum type, const char *source) {
@@ -85,7 +87,10 @@ static bool link_program(struct wlf_gles_rect_pass *pass) {
 	pass->attrib_pos = glGetAttribLocation(pass->program, "pos");
 	pass->uniform_viewport = glGetUniformLocation(pass->program, "viewport");
 	pass->uniform_color = glGetUniformLocation(pass->program, "color");
-	if (pass->attrib_pos < 0 || pass->uniform_viewport < 0 ||
+	pass->uniform_box = glGetUniformLocation(pass->program, "box");
+	pass->uniform_radii = glGetUniformLocation(pass->program, "radii");
+	if (pass->uniform_box < 0 || pass->uniform_radii < 0 ||
+			pass->attrib_pos < 0 || pass->uniform_viewport < 0 ||
 			pass->uniform_color < 0) {
 		wlf_log(WLF_ERROR, "failed to query GLES rect program locations");
 		glDeleteProgram(pass->program);
@@ -167,11 +172,22 @@ static void gles_rect_pass_render(struct wlf_rect_pass *base,
 		render_target_info->logical_width,
 		render_target_info->logical_height);
 	glUniform4fv(pass->uniform_color, 1, rgba);
+	float scale = render_target_info->scale;
+	glUniform4f(pass->uniform_box, (x + width * 0.5f) * scale,
+		target_height - (y + height * 0.5f) * scale,
+		width * 0.5f * scale, height * 0.5f * scale);
+	float radii[4];
+	bool rounded = false;
+	for (int i = 0; i < 4; i++) {
+		radii[i] = options->radii[i] * scale;
+		rounded |= radii[i] > 0;
+	}
+	glUniform4fv(pass->uniform_radii, 1, radii);
 	glVertexAttribPointer((GLuint)pass->attrib_pos, 2, GL_FLOAT,
 		GL_FALSE, 0, vertices);
 	glEnableVertexAttribArray((GLuint)pass->attrib_pos);
 
-	if (options->blend_mode == WLF_RENDER_BLEND_MODE_NONE) {
+	if (!rounded && options->blend_mode == WLF_RENDER_BLEND_MODE_NONE) {
 		glDisable(GL_BLEND);
 	} else {
 		glEnable(GL_BLEND);
