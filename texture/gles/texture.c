@@ -20,6 +20,51 @@ static const struct wlf_texture_impl texture_impl = {
 	.destroy = texture_destroy,
 };
 
+static struct wlf_gles_texture *texture_create(struct wlf_gles_renderer *renderer,
+		int width, int height) {
+	struct wlf_gles_texture *texture = calloc(1, sizeof(*texture));
+	if (texture == NULL) {
+		return NULL;
+	}
+	wlf_texture_init(&texture->base, &renderer->base, &texture_impl,
+		width, height);
+	texture->renderer = renderer;
+
+	glGenTextures(1, &texture->tex);
+	if (!texture->tex) {
+		free(texture);
+		return NULL;
+	}
+	glBindTexture(GL_TEXTURE_2D, texture->tex);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+	wlf_linked_list_insert(&renderer->textures, &texture->link);
+	return texture;
+}
+
+struct wlf_gles_texture *wlf_gles_texture_create_render_target(
+		struct wlf_gles_renderer *renderer, int width, int height) {
+	GLint previous;
+	glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous);
+	struct wlf_gles_texture *texture = texture_create(renderer, width, height);
+	if (!texture) {
+		return NULL;
+	}
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0,
+		GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+	glBindTexture(GL_TEXTURE_2D, previous);
+	GLenum error = glGetError();
+	if (error != GL_NO_ERROR) {
+		wlf_log(WLF_ERROR, "failed to allocate GLES render target: %s",
+			wlf_gles_error_str(error));
+		wlf_texture_destroy(&texture->base);
+		return NULL;
+	}
+	return texture;
+}
+
 struct wlf_gles_texture *wlf_gles_texture_from_buffer(
 		struct wlf_gles_renderer *renderer, struct wlf_buffer *buffer) {
 	void *data = NULL;
@@ -44,20 +89,12 @@ struct wlf_gles_texture *wlf_gles_texture_from_buffer(
 		return NULL;
 	}
 
-	struct wlf_gles_texture *texture = calloc(1, sizeof(*texture));
-	if (texture == NULL) {
+	struct wlf_gles_texture *texture = texture_create(renderer, buffer->width, buffer->height);
+	if (!texture) {
 		wlf_buffer_end_data_ptr_access(buffer);
 		return NULL;
 	}
-	wlf_texture_init(&texture->base, &renderer->base, &texture_impl,
-		buffer->width, buffer->height);
-	texture->renderer = renderer;
-
-	glGenTextures(1, &texture->tex);
-	glBindTexture(GL_TEXTURE_2D, texture->tex);
 	glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 	GLint internal_format = gles_format->gl_internalformat != 0 ?
 		gles_format->gl_internalformat : (GLint)gles_format->gl_format;
 	glTexImage2D(GL_TEXTURE_2D, 0, internal_format,
@@ -70,14 +107,9 @@ struct wlf_gles_texture *wlf_gles_texture_from_buffer(
 	if (texture->tex == 0 || error != GL_NO_ERROR) {
 		wlf_log(WLF_ERROR, "failed to upload GLES texture: %s",
 			wlf_gles_error_str(error));
-		if (texture->tex != 0) {
-			glDeleteTextures(1, &texture->tex);
-		}
-		free(texture);
+		wlf_texture_destroy(&texture->base);
 		return NULL;
 	}
-
-	wlf_linked_list_insert(&renderer->textures, &texture->link);
 	return texture;
 }
 

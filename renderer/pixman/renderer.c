@@ -1,3 +1,4 @@
+#include "pass/shadow.h"
 #include "wlf/renderer/pixman/renderer.h"
 #include "wlf/renderer/wlf_renderer.h"
 #include "wlf/texture/wlf_texture.h"
@@ -103,6 +104,7 @@ static struct wlf_render_target_info *pixman_renderer_begin_buffer_pass(
 static const struct wlf_renderer_impl pixman_renderer_impl = {
 	.destroy = pixman_renderer_destroy,
 	.begin_buffer_pass = pixman_renderer_begin_buffer_pass,
+	.shadow_texture_create = wlf_pixman_shadow_texture_create,
 	.texture_from_buffer = pixman_renderer_texture_from_buffer,
 };
 

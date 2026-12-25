@@ -6,6 +6,8 @@ shaders = [
 	'border.frag',
 	'rect.vert',
 	'rect.frag',
+	'shadow.vert',
+	'shadow.frag',
 	'texture.vert',
 	'texture.frag',
 	'vector.vert',

@@ -102,4 +102,9 @@ bool wlf_gles_pixel_format_is_supported(
 const struct wlf_gles_pixel_format *wlf_gles_pixel_format_from_gl(
 	GLint gl_format, GLint gl_type, bool alpha);
 
+/** Allocate an empty RGBA texture for a framebuffer attachment.
+ * The renderer's context must be current. */
+struct wlf_gles_texture *wlf_gles_texture_create_render_target(
+	struct wlf_gles_renderer *renderer, int width, int height);
+
 #endif // TEXTURE_GLES_TEXTURE_H

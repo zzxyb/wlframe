@@ -24,6 +24,7 @@
 struct wlf_renderer;
 struct wlf_backend;
 struct wlf_render_target_info;
+struct wlf_shadow_options;
 
 /**
  * @struct wlf_buffer_pass_options
@@ -74,6 +75,9 @@ struct wlf_renderer_impl {
 	 */
 	struct wlf_texture *(*texture_from_buffer)(struct wlf_renderer *renderer,
 		struct wlf_buffer *buffer);
+	/** Create a rounded shadow texture for nine-slice rendering. */
+	struct wlf_texture *(*shadow_texture_create)(struct wlf_renderer *renderer,
+		const struct wlf_shadow_options *options);
 };
 
 /**

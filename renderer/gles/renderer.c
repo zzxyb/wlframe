@@ -1,3 +1,4 @@
+#include "pass/shadow.h"
 #include "wlf/renderer/gles/renderer.h"
 #include "wlf/utils/wlf_env.h"
 #include "wlf/renderer/gles/egl.h"
@@ -15,6 +16,9 @@
 
 static void renderer_destroy(struct wlf_renderer *render) {
 	struct wlf_gles_renderer *renderer = wlf_gles_renderer_from_renderer(render);
+	if (renderer->shadow_program) {
+		glDeleteProgram(renderer->shadow_program);
+	}
 	struct wlf_gles_texture *texture, *tmp;
 	wlf_linked_list_for_each_safe(texture, tmp, &renderer->textures, link) {
 		wlf_texture_destroy(&texture->base);
@@ -45,6 +49,7 @@ static struct wlf_render_target_info *renderer_begin_buffer_pass(
 static const struct wlf_renderer_impl renderer_impl = {
 	.destroy = renderer_destroy,
 	.begin_buffer_pass = renderer_begin_buffer_pass,
+	.shadow_texture_create = wlf_gles_shadow_texture_create,
 	.texture_from_buffer = renderer_texture_from_buffer,
 };
 

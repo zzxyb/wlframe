@@ -76,6 +76,7 @@ src_files = files([
 		'../../include/wlf/node/wlf_poly_node.h',
 		'../../include/wlf/node/wlf_rect_node.h',
 		'../../include/wlf/node/wlf_scene_border.h',
+		'../../include/wlf/node/wlf_scene_shadow.h',
 		'../../include/wlf/node/wlf_rect_shape_node.h',
 		'../../include/wlf/node/wlf_scene_node.h',
 		'../../include/wlf/node/wlf_scene_tree.h',

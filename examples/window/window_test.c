@@ -2,6 +2,7 @@
 #include "wlf/renderer/wlf_renderer.h"
 #include "wlf/node/wlf_rect_node.h"
 #include "wlf/node/wlf_scene_border.h"
+#include "wlf/node/wlf_scene_shadow.h"
 #include "wlf/scene/wlf_scene.h"
 #include "wlf/node/wlf_scene_tree.h"
 #include "wlf/node/wlf_text_node.h"
@@ -25,9 +26,17 @@
 #include <stdlib.h>
 #include <string.h>
 
+enum {
+	MAX_RADIUS = 72,
+	SHADOW_MARGIN = 24,
+	SHADOW_INSET = 2,
+};
+
 struct render_state {
 	struct wlf_rect_node *rect;
 	struct wlf_scene_border *border;
+	struct wlf_scene_shadow *shadow;
+	struct wlf_scene_shadow_cache *shadow_cache[MAX_RADIUS + 1];
 	struct wlf_listener frame_done;
 	int radius_frame;
 	struct wlf_text_node *text;
@@ -51,24 +60,49 @@ struct render_state {
 	} event_test;
 };
 
-static void update_rect_radii(struct render_state *render) {
-	/* Keep the four corners distinct as they shrink to zero and grow back. */
-	float scale = fabsf(render->radius_frame - 72.0f) / 72.0f;
-	wlf_rect_node_set_top_left_radius(render->rect, 12.0f * scale);
-	wlf_rect_node_set_top_right_radius(render->rect, 32.0f * scale);
-	wlf_rect_node_set_bottom_left_radius(render->rect, 48.0f * scale);
-	wlf_rect_node_set_bottom_right_radius(render->rect, 72.0f * scale);
-	wlf_scene_border_set_top_left_radius(render->border, render->rect->top_left_radius);
-	wlf_scene_border_set_top_right_radius(render->border, render->rect->top_right_radius);
-	wlf_scene_border_set_bottom_left_radius(render->border, render->rect->bottom_left_radius);
-	wlf_scene_border_set_bottom_right_radius(render->border, render->rect->bottom_right_radius);
+static bool update_rect_radii(struct render_state *render) {
+	/* The fill, inward border and shadow share the same outer contour. */
+	int radius = abs(render->radius_frame - MAX_RADIUS);
+	float scale = (float)radius / MAX_RADIUS;
+	const float radii[] = {12.0f * scale, 32.0f * scale, 48.0f * scale, radius};
+
+	/* Reuse each texture when the animation reverses direction. */
+	if (!render->shadow_cache[radius]) {
+		const struct wlf_scene_shadow_margins *m = &render->shadow->margins;
+		const struct wlf_scene_shadow_slices slices = {
+			.left = m->left, .right = m->right, .top = m->top, .bottom = m->bottom,
+		};
+		struct wlf_color color = wlf_color_from_rgba8(0, 0, 0, 192);
+		render->shadow_cache[radius] = wlf_scene_shadow_cache_create_rounded_corners(
+			render->rect->base.scene->window->state.renderer, &slices,
+			MAX_RADIUS, radii, SHADOW_INSET, &color);
+		if (!render->shadow_cache[radius]) {
+			wlf_log(WLF_ERROR, "Failed to create rounded shadow texture");
+			return false;
+		}
+	}
+
+	wlf_rect_node_set_top_left_radius(render->rect, radii[0]);
+	wlf_rect_node_set_top_right_radius(render->rect, radii[1]);
+	wlf_rect_node_set_bottom_left_radius(render->rect, radii[2]);
+	wlf_rect_node_set_bottom_right_radius(render->rect, radii[3]);
+	wlf_scene_border_set_top_left_radius(render->border, radii[0]);
+	wlf_scene_border_set_top_right_radius(render->border, radii[1]);
+	wlf_scene_border_set_bottom_left_radius(render->border, radii[2]);
+	wlf_scene_border_set_bottom_right_radius(render->border, radii[3]);
+	wlf_scene_shadow_set_corner_radius(render->shadow,
+		radii[0], radii[1], radii[2], radii[3]);
+	wlf_scene_shadow_set_cache(render->shadow, render->shadow_cache[radius]);
+	return true;
 }
 
 static void handle_frame_done(struct wlf_listener *listener, void *data) {
 	WLF_UNUSED(data);
 	struct render_state *render = wlf_container_of(listener, render, frame_done);
-	render->radius_frame = (render->radius_frame + 1) % 144;
-	update_rect_radii(render);
+	render->radius_frame = (render->radius_frame + 1) % (2 * MAX_RADIUS);
+	if (!update_rect_radii(render)) {
+		return;
+	}
 	wlf_window_schedule_frame(render->rect->base.scene->window);
 }
 
@@ -237,19 +271,25 @@ int main(int argc, char *argv[]) {
 
 	struct render_state render = {0};
 
+	const int x = 25, y = 25, width = 300, height = 220;
+	const struct wlf_scene_shadow_margins margins = {
+		.left = SHADOW_MARGIN, .right = SHADOW_MARGIN,
+		.top = SHADOW_MARGIN, .bottom = SHADOW_MARGIN,
+	};
+	render.shadow = wlf_scene_shadow_create(&tree->base,
+		x - margins.left, y - margins.top, NULL, width, height, &margins, 1.0f);
 	struct wlf_color rect_color = wlf_color_from_rgba8(64, 148, 255, 230);
-	render.rect = wlf_rect_node_create(&tree->base, 25, 25, 300, 220,
-		&rect_color);
+	render.rect = wlf_rect_node_create(&tree->base, x, y, width, height, &rect_color);
 	struct wlf_color border_color = wlf_color_from_rgb8(155, 215, 255);
-	render.border = wlf_scene_border_create(&tree->base, 25, 25, 300, 220,
+	render.border = wlf_scene_border_create(&tree->base, x, y, width, height,
 		0, 0, 0, 0, 3.0f, &border_color);
-	if (render.rect == NULL || render.border == NULL) {
+	if (!render.shadow || !render.rect || !render.border) {
 		wlf_window_destroy(window);
 		wlf_renderer_destroy(renderer);
 		wlf_backend_destroy(backend);
 		return EXIT_FAILURE;
 	}
-	update_rect_radii(&render);
+	wlf_scene_shadow_set_inner_offset(render.shadow, SHADOW_INSET);
 
 	struct wlf_color text_color = wlf_color_from_rgb8(245, 248, 255);
 	render.text = wlf_text_node_create(&tree->base, 45, 55,
@@ -363,6 +403,12 @@ int main(int argc, char *argv[]) {
 	}
 	wlf_log(WLF_INFO, "Displaying image: %s", image_path);
 
+	if (!update_rect_radii(&render)) {
+		wlf_window_destroy(window);
+		wlf_renderer_destroy(renderer);
+		wlf_backend_destroy(backend);
+		return EXIT_FAILURE;
+	}
 	render.frame_done.notify = handle_frame_done;
 	wlf_signal_add(&scene->events.frame_done, &render.frame_done);
 	wlf_window_show(window);
@@ -371,6 +417,9 @@ int main(int argc, char *argv[]) {
 	wlf_backend_exe(backend);
 	wlf_linked_list_remove(&render.frame_done.link);
 	finish_event_node_test(&render);
+	for (int i = 0; i <= MAX_RADIUS; i++) {
+		wlf_scene_shadow_cache_unref(render.shadow_cache[i]);
+	}
 	wlf_window_destroy(window);
 	wlf_renderer_destroy(renderer);
 	wlf_backend_destroy(backend);
