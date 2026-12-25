@@ -1,6 +1,7 @@
 #include "wlf/platform/wlf_backend.h"
 #include "wlf/renderer/wlf_renderer.h"
 #include "wlf/node/wlf_rect_node.h"
+#include "wlf/node/wlf_scene_border.h"
 #include "wlf/scene/wlf_scene.h"
 #include "wlf/node/wlf_scene_tree.h"
 #include "wlf/node/wlf_text_node.h"
@@ -26,6 +27,7 @@
 
 struct render_state {
 	struct wlf_rect_node *rect;
+	struct wlf_scene_border *border;
 	struct wlf_listener frame_done;
 	int radius_frame;
 	struct wlf_text_node *text;
@@ -56,6 +58,10 @@ static void update_rect_radii(struct render_state *render) {
 	wlf_rect_node_set_top_right_radius(render->rect, 32.0f * scale);
 	wlf_rect_node_set_bottom_left_radius(render->rect, 48.0f * scale);
 	wlf_rect_node_set_bottom_right_radius(render->rect, 72.0f * scale);
+	wlf_scene_border_set_top_left_radius(render->border, render->rect->top_left_radius);
+	wlf_scene_border_set_top_right_radius(render->border, render->rect->top_right_radius);
+	wlf_scene_border_set_bottom_left_radius(render->border, render->rect->bottom_left_radius);
+	wlf_scene_border_set_bottom_right_radius(render->border, render->rect->bottom_right_radius);
 }
 
 static void handle_frame_done(struct wlf_listener *listener, void *data) {
@@ -234,7 +240,10 @@ int main(int argc, char *argv[]) {
 	struct wlf_color rect_color = wlf_color_from_rgba8(64, 148, 255, 230);
 	render.rect = wlf_rect_node_create(&tree->base, 25, 25, 300, 220,
 		&rect_color);
-	if (render.rect == NULL) {
+	struct wlf_color border_color = wlf_color_from_rgb8(155, 215, 255);
+	render.border = wlf_scene_border_create(&tree->base, 25, 25, 300, 220,
+		0, 0, 0, 0, 3.0f, &border_color);
+	if (render.rect == NULL || render.border == NULL) {
 		wlf_window_destroy(window);
 		wlf_renderer_destroy(renderer);
 		wlf_backend_destroy(backend);

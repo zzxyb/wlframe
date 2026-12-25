@@ -5,6 +5,7 @@
 #include "wlf/pass/wlf_path_pass.h"
 #include "wlf/pass/wlf_poly_pass.h"
 #include "wlf/pass/wlf_rect_shape_pass.h"
+#include "wlf/pass/wlf_border_pass.h"
 #include "wlf/pass/wlf_rect_pass.h"
 #include "wlf/pass/wlf_texture_pass.h"
 #include "wlf/node/wlf_scene_tree.h"
@@ -112,6 +113,7 @@ static void render_damage_highlights(struct wlf_scene *scene,
 static bool create_passes(struct wlf_scene *scene) {
 	struct wlf_renderer *renderer = scene->window->state.renderer;
 	scene->rect_pass = wlf_rect_pass_auto_create(renderer);
+	scene->border_pass = wlf_border_pass_auto_create(renderer);
 	scene->texture_pass = wlf_texture_pass_auto_create(renderer);
 	scene->rect_shape_pass = wlf_rect_shape_pass_create(
 		wlf_vector_pass_auto_create(renderer));
@@ -121,7 +123,8 @@ static bool create_passes(struct wlf_scene *scene) {
 	scene->poly_pass = wlf_poly_pass_create(wlf_vector_pass_auto_create(renderer));
 	scene->path_pass = wlf_path_pass_create(wlf_vector_pass_auto_create(renderer));
 
-	return scene->rect_pass != NULL && scene->texture_pass != NULL &&
+	return scene->rect_pass != NULL && scene->border_pass != NULL &&
+		scene->texture_pass != NULL &&
 		scene->rect_shape_pass != NULL && scene->circle_pass != NULL &&
 		scene->ellipse_pass != NULL && scene->line_pass != NULL &&
 		scene->poly_pass != NULL && scene->path_pass != NULL;
@@ -135,6 +138,7 @@ static void destroy_passes(struct wlf_scene *scene) {
 	wlf_render_circle_pass_destroy(scene->circle_pass);
 	wlf_render_rect_shape_pass_destroy(scene->rect_shape_pass);
 	wlf_render_texture_pass_destroy(scene->texture_pass);
+	wlf_border_pass_destroy(scene->border_pass);
 	wlf_rect_pass_destroy(scene->rect_pass);
 }
 

@@ -75,6 +75,7 @@ src_files = files([
 		'../../include/wlf/node/wlf_path_node.h',
 		'../../include/wlf/node/wlf_poly_node.h',
 		'../../include/wlf/node/wlf_rect_node.h',
+		'../../include/wlf/node/wlf_scene_border.h',
 		'../../include/wlf/node/wlf_rect_shape_node.h',
 		'../../include/wlf/node/wlf_scene_node.h',
 		'../../include/wlf/node/wlf_scene_tree.h',
@@ -88,6 +89,7 @@ src_files = files([
 		'../../include/wlf/pass/wlf_pass.h',
 		'../../include/wlf/pass/wlf_path_pass.h',
 		'../../include/wlf/pass/wlf_poly_pass.h',
+		'../../include/wlf/pass/wlf_border_pass.h',
 		'../../include/wlf/pass/wlf_rect_pass.h',
 		'../../include/wlf/pass/wlf_rect_shape_pass.h',
 		'../../include/wlf/pass/wlf_render_target_info.h',
@@ -164,10 +166,12 @@ if is_linux
 
 			'../../include/wlf/dmabuf/wlf_dmabuf.h',
 
+			'../../include/wlf/pass/gles/border_pass.h',
 			'../../include/wlf/pass/gles/rect_pass.h',
 			'../../include/wlf/pass/gles/render_target_info.h',
 			'../../include/wlf/pass/gles/texture_pass.h',
 			'../../include/wlf/pass/gles/vector_pass.h',
+			'../../include/wlf/pass/pixman/border_pass.h',
 			'../../include/wlf/pass/pixman/rect_pass.h',
 			'../../include/wlf/pass/pixman/render_target_info.h',
 			'../../include/wlf/pass/pixman/texture_pass.h',

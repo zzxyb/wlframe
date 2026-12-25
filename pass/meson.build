@@ -1,5 +1,6 @@
 wlf_files += files(
 	'wlf_render_target_info.c',
+	'wlf_border_pass.c',
 	'wlf_rect_pass.c',
 	'wlf_texture_pass.c',
 	'wlf_vector_pass.c',

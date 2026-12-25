@@ -25,6 +25,7 @@
 
 struct wlf_window;
 struct wlf_scene_tree;
+struct wlf_border_pass;
 struct wlf_rect_pass;
 struct wlf_texture_pass;
 struct wlf_rect_shape_pass;
@@ -67,6 +68,7 @@ struct wlf_scene {
 	struct wlf_array render_list; /**< Reused array of struct wlf_render_list_entry. */
 	bool frame_scheduled; /**< True after requesting a frame and before the next expose callback. */
 
+	struct wlf_border_pass *border_pass; /**< Rounded border pass. */
 	struct wlf_rect_pass *rect_pass; /**< Solid rectangle pass. */
 	struct wlf_texture_pass *texture_pass; /**< Texture pass. */
 	struct wlf_rect_shape_pass *rect_shape_pass; /**< Rectangle-shape pass. */
