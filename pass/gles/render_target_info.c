@@ -1,3 +1,4 @@
+#include "pass/gles/blit.h"
 #include "wlf/pass/gles/render_target_info.h"
 
 #include "wlf/buffer/wl-egl/buffer.h"
@@ -25,6 +26,7 @@ static struct wlf_renderer *render_target_info_get_renderer(
 static const struct wlf_render_target_info_impl render_target_info_impl = {
 	.destroy = render_target_info_destroy,
 	.get_renderer = render_target_info_get_renderer,
+	.blit = wlf_gles_blit,
 };
 
 struct wlf_gles_render_target_info *wlf_gles_begin_egl_render_pass(

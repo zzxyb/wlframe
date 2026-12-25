@@ -90,6 +90,7 @@ src_files = files([
 		'../../include/wlf/pass/wlf_pass.h',
 		'../../include/wlf/pass/wlf_path_pass.h',
 		'../../include/wlf/pass/wlf_poly_pass.h',
+		'../../include/wlf/pass/wlf_blit_pass.h',
 		'../../include/wlf/pass/wlf_border_pass.h',
 		'../../include/wlf/pass/wlf_rect_pass.h',
 		'../../include/wlf/pass/wlf_rect_shape_pass.h',

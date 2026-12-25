@@ -1,5 +1,6 @@
 wlf_files += files(
 	'render_target_info.c',
+	'blit.c',
 	'border_pass.c',
 	'rect_pass.c',
 	'shadow.c',

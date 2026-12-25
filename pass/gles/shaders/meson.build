@@ -2,6 +2,8 @@ sh = find_program('sh', native: true)
 embed = files('embed.sh')
 
 shaders = [
+	'blit.vert',
+	'blit.frag',
 	'border.vert',
 	'border.frag',
 	'rect.vert',

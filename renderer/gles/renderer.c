@@ -16,6 +16,7 @@
 
 static void renderer_destroy(struct wlf_renderer *render) {
 	struct wlf_gles_renderer *renderer = wlf_gles_renderer_from_renderer(render);
+	glDeleteProgram(renderer->blit_program);
 	if (renderer->shadow_program) {
 		glDeleteProgram(renderer->shadow_program);
 	}
@@ -88,6 +89,11 @@ const char *wlf_gles_error_str(GLenum error) {
 }
 
 static void load_gl_procs(struct wlf_gles_renderer *renderer) {
+	const char *version = (const char *)glGetString(GL_VERSION);
+	if (version && strstr(version, "OpenGL ES 3.")) {
+		renderer->procs.glBlitFramebuffer =
+			(PFNGLBLITFRAMEBUFFERANGLEPROC)eglGetProcAddress("glBlitFramebuffer");
+	}
 	if (renderer->exts.OES_egl_image || renderer->exts.OES_egl_image_external) {
 		wlf_egl_load_proc(&renderer->procs.glEGLImageTargetTexture2DOES,
 			"glEGLImageTargetTexture2DOES");

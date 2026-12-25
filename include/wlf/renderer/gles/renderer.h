@@ -41,6 +41,7 @@ struct wlf_gles_renderer {
 
 	struct wlf_egl *egl;      /**< EGL context used by this renderer. */
 	struct wlf_linked_list textures; /**< Owned wlf_gles_texture objects. */
+	GLuint blit_program; /**< GLES2 fallback for scaled and flipped copies. */
 	GLuint shadow_program; /**< Lazily linked shadow cache program. */
 	const char *exts_str;     /**< Raw GL extensions string returned by glGetString(GL_EXTENSIONS). */
 
@@ -56,6 +57,7 @@ struct wlf_gles_renderer {
 	} exts; /**< Supported graphics extensions. */
 
 	struct {
+		PFNGLBLITFRAMEBUFFERANGLEPROC glBlitFramebuffer; /**< Core GLES3 framebuffer copy. */
 		PFNGLEGLIMAGETARGETTEXTURE2DOESPROC           glEGLImageTargetTexture2DOES;          /**< Attach a 2-D EGLImage as a texture. */
 		PFNGLDEBUGMESSAGECALLBACKKHRPROC              glDebugMessageCallbackKHR;             /**< Register a debug message callback. */
 		PFNGLDEBUGMESSAGECONTROLKHRPROC               glDebugMessageControlKHR;              /**< Filter which debug messages are generated. */

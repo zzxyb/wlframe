@@ -20,6 +20,7 @@
 #include <pixman.h>
 
 struct wlf_render_target_info;
+struct wlf_blit_texture_options;
 
 /**
  * @brief Virtual method table for render target info implementations.
@@ -39,6 +40,8 @@ struct wlf_render_target_info_impl {
 	 * @return Renderer bound to this render target, or NULL when unavailable.
 	 */
 	struct wlf_renderer *(*get_renderer)(struct wlf_render_target_info *render_target);
+	bool (*blit)(struct wlf_render_target_info *target,
+		const struct wlf_blit_texture_options *options);
 };
 
 /**

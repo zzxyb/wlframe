@@ -1,3 +1,4 @@
+#include "pass/pixman/blit.h"
 #include "wlf/pass/pixman/render_target_info.h"
 #include "wlf/utils/wlf_log.h"
 #include "wlf/utils/wlf_utils.h"
@@ -26,6 +27,7 @@ static struct wlf_renderer *render_target_info_get_renderer(
 static const struct wlf_render_target_info_impl render_target_info_impl = {
 	.destroy = render_target_info_destroy,
 	.get_renderer = render_target_info_get_renderer,
+	.blit = wlf_pixman_blit,
 };
 
 struct wlf_pixman_render_target_info *wlf_pixman_begin_pixman_render_pass(
