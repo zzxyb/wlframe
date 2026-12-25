@@ -4,6 +4,9 @@ embed = files('embed.sh')
 shaders = [
 	'blit.vert',
 	'blit.frag',
+	'blur_down.frag',
+	'blur_up.frag',
+	'blur_final.frag',
 	'border.vert',
 	'border.frag',
 	'rect.vert',

@@ -1,4 +1,4 @@
-#include "pass/gles/blit.h"
+#include "pass/gles/blur.h"
 #include "wlf/pass/gles/render_target_info.h"
 
 #include "wlf/buffer/wl-egl/buffer.h"
@@ -27,6 +27,8 @@ static const struct wlf_render_target_info_impl render_target_info_impl = {
 	.destroy = render_target_info_destroy,
 	.get_renderer = render_target_info_get_renderer,
 	.blit = wlf_gles_blit,
+	.capture = wlf_gles_capture,
+	.add_blur = wlf_gles_add_blur,
 };
 
 struct wlf_gles_render_target_info *wlf_gles_begin_egl_render_pass(

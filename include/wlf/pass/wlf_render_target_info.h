@@ -20,7 +20,10 @@
 #include <pixman.h>
 
 struct wlf_render_target_info;
+struct wlf_rect;
 struct wlf_blit_texture_options;
+struct wlf_render_blur_buffer_options;
+struct wlf_blur_mapping;
 
 /**
  * @brief Virtual method table for render target info implementations.
@@ -42,6 +45,12 @@ struct wlf_render_target_info_impl {
 	struct wlf_renderer *(*get_renderer)(struct wlf_render_target_info *render_target);
 	bool (*blit)(struct wlf_render_target_info *target,
 		const struct wlf_blit_texture_options *options);
+	struct wlf_texture *(*capture)(struct wlf_render_target_info *target,
+		struct wlf_texture *previous, const struct wlf_rect *box,
+		const pixman_region32_t *damage);
+	bool (*add_blur)(struct wlf_render_target_info *target,
+		const struct wlf_render_blur_buffer_options *options,
+		const struct wlf_blur_mapping *mapping);
 };
 
 /**

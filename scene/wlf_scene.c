@@ -9,6 +9,7 @@
 #include "wlf/pass/wlf_rect_pass.h"
 #include "wlf/pass/wlf_texture_pass.h"
 #include "wlf/node/wlf_scene_tree.h"
+#include "wlf/node/wlf_scene_blur.h"
 #include "wlf/utils/wlf_log.h"
 #include "wlf/utils/wlf_env.h"
 #include "wlf/utils/wlf_time.h"
@@ -181,6 +182,14 @@ static void clear_node_visibility(struct wlf_scene_node *node) {
 	}
 }
 
+static struct wlf_scene_blur *backdrop_blur(struct wlf_scene_node *node) {
+	if (!wlf_scene_node_is_blur(node)) {
+		return NULL;
+	}
+	struct wlf_scene_blur *blur = wlf_scene_blur_from_node(node);
+	return blur->source == WLF_SCENE_BLUR_SOURCE_BACKDROP ? blur : NULL;
+}
+
 static void calculate_node_visibility(struct wlf_scene_node *node,
 		pixman_region32_t *remaining, bool calculate_visibility) {
 	if (!node->state.enabled) {
@@ -188,6 +197,11 @@ static void calculate_node_visibility(struct wlf_scene_node *node,
 		return;
 	}
 
+	struct wlf_scene_blur *blur = backdrop_blur(node);
+	if (blur && !pixman_region32_not_empty(&node->state.visible)) {
+		/* A hidden panel may have missed changes in its surroundings. */
+		blur->capture_dirty = true;
+	}
 	pixman_region32_clear(&node->state.visible);
 	struct wlf_linked_list *children = wlf_scene_node_get_children(node);
 	if (children != NULL) {
@@ -211,6 +225,11 @@ static void calculate_node_visibility(struct wlf_scene_node *node,
 	pixman_region32_init(&bounds);
 	wlf_scene_node_bounds(node, x, y, &bounds);
 	pixman_region32_intersect(&node->state.visible, &bounds, remaining);
+	if (blur) {
+		/* Lower layers under an opaque foreground can still contribute
+		 * samples to the visible part of this blur. */
+		wlf_scene_blur_prepare(blur, x, y, remaining);
+	}
 
 	if (calculate_visibility) {
 		pixman_region32_t opaque;
@@ -270,8 +289,15 @@ static void scene_render_background(struct wlf_scene *scene,
 		(pixman_region32_t *)&render_data->damage);
 
 	if (scene->calculate_visibility) {
-		for (size_t i = entries_len; i > 0; i--) {
-			struct wlf_render_list_entry *entry = &entries[i - 1];
+		for (size_t i = 0; i < entries_len; i++) {
+			struct wlf_render_list_entry *entry = &entries[i];
+			struct wlf_scene_blur *blur = backdrop_blur(entry->node);
+			if (blur) {
+				const struct wlf_rect *box = &blur->sample_box;
+				pixman_region32_union_rect(&background, &background,
+					box->x, box->y, box->width, box->height);
+				pixman_region32_intersect(&background, &background, &render_data->damage);
+			}
 			pixman_region32_t opaque;
 			pixman_region32_init(&opaque);
 			wlf_scene_node_opaque_region(entry->node,
@@ -517,6 +543,8 @@ static bool scene_build_state(struct wlf_scene *scene,
 				buffer_width, buffer_height)) {
 			return false;
 		}
+		/* Resizing or changing scale also changes backdrop sampling bounds. */
+		wlf_scene_recalculate_visibility(scene);
 		pixman_region32_union_rect(&scene->damage, &scene->damage,
 			0, 0, width, height);
 		pixman_region32_clear(&scene->previous_damage);
@@ -535,12 +563,32 @@ static bool scene_build_state(struct wlf_scene *scene,
 	} else if (scene->debug_damage_option == WLF_SCENE_DEBUG_DAMAGE_HIGHLIGHT) {
 		prepare_highlight_damage(scene, &state->damage, &highlight_now);
 	}
-	pixman_region32_union(&render_damage, &state->damage,
-		&scene->previous_damage);
 	if (!scene_build_render_list(scene, width, height)) {
 		pixman_region32_fini(&render_damage);
 		return false;
 	}
+	struct wlf_render_list_entry *entries = scene->render_list.data;
+	size_t entries_len = scene->render_list.size / sizeof(*entries);
+	/* Propagate changes bottom to top, including stacked blur panels.
+	 * Only fresh captures require repainting the entire sampling area. */
+	for (size_t i = entries_len; i > 0; i--) {
+		struct wlf_scene_blur *blur = backdrop_blur(entries[i - 1].node);
+		if (!blur) {
+			continue;
+		}
+		const struct wlf_rect *b = &blur->sample_box;
+		pixman_box32_t sample = { b->x, b->y, b->x + b->width, b->y + b->height };
+		if (blur->capture_dirty) {
+			pixman_region32_union_rect(&render_damage, &render_damage,
+				b->x, b->y, b->width, b->height);
+		}
+		if (blur->capture_dirty ||
+				pixman_region32_contains_rectangle(&state->damage, &sample) != PIXMAN_REGION_OUT) {
+			pixman_region32_union(&state->damage, &state->damage, &blur->base.state.visible);
+		}
+	}
+	pixman_region32_union(&render_damage, &render_damage, &state->damage);
+	pixman_region32_union(&render_damage, &render_damage, &scene->previous_damage);
 	struct wlf_render_target_info *target = begin_render(scene, &render_damage);
 	if (target == NULL) {
 		pixman_region32_fini(&render_damage);
@@ -557,8 +605,6 @@ static bool scene_build_state(struct wlf_scene *scene,
 	};
 	pixman_region32_init(&render_data.damage);
 	pixman_region32_copy(&render_data.damage, &render_damage);
-	struct wlf_render_list_entry *entries = scene->render_list.data;
-	size_t entries_len = scene->render_list.size / sizeof(*entries);
 	scene_render_background(scene, &render_data, entries, entries_len,
 		width, height);
 	for (size_t i = entries_len; i > 0; i--) {

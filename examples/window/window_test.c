@@ -2,6 +2,7 @@
 #include "wlf/renderer/wlf_renderer.h"
 #include "wlf/node/wlf_rect_node.h"
 #include "wlf/node/wlf_scene_border.h"
+#include "wlf/node/wlf_scene_blur.h"
 #include "wlf/node/wlf_scene_shadow.h"
 #include "wlf/scene/wlf_scene.h"
 #include "wlf/node/wlf_scene_tree.h"
@@ -339,6 +340,19 @@ int main(int argc, char *argv[]) {
 		wlf_backend_destroy(backend);
 		return EXIT_FAILURE;
 	}
+
+	/* Keep the upper part of the image sharp for comparison. */
+	struct wlf_scene_blur *blur = wlf_scene_blur_create(&tree->base, 65, 368, 220, 68);
+	if (!blur) {
+		wlf_window_destroy(window);
+		wlf_renderer_destroy(renderer);
+		wlf_backend_destroy(backend);
+		return EXIT_FAILURE;
+	}
+	wlf_scene_blur_set_corner_radius(blur, 18, 18, 18, 18);
+	wlf_scene_blur_set_blur(blur, 2, 1.8f);
+	wlf_scene_blur_set_appearance(blur, 1.0f, 1.0f,
+		&(struct wlf_color){.r = 1, .g = 1, .b = 1, .a = 0.12});
 
 	struct wlf_rect_shape *rounded =
 		wlf_rect_shape_create(0, 0, 115, 65, 18, 18);

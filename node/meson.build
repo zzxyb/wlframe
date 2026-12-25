@@ -2,6 +2,7 @@ wlf_files += files(
 	'wlf_scene_node.c',
 	'wlf_event_node.c',
 	'wlf_rect_node.c',
+	'wlf_scene_blur.c',
 	'wlf_scene_border.c',
 	'wlf_scene_shadow.c',
 	'wlf_scene_tree.c',

@@ -1,4 +1,4 @@
-#include "pass/gles/blit.h"
+#include "pass/gles/blur.h"
 #include "wlf/pass/gles/render_target_info.h"
 #include "wlf/utils/wlf_log.h"
 
@@ -56,6 +56,19 @@ bool wlf_gles_copy_program(GLuint *program, const char *fragment) {
 		*program = create_program(fragment);
 	}
 	return *program != 0;
+}
+
+bool wlf_gles_copy_resize(struct wlf_gles_renderer *renderer,
+		struct wlf_gles_texture **texture, int width, int height) {
+	if (*texture && (*texture)->base.width == (uint32_t)width &&
+			(*texture)->base.height == (uint32_t)height) {
+		return true;
+	}
+	if (*texture) {
+		wlf_texture_destroy(&(*texture)->base);
+	}
+	*texture = wlf_gles_texture_create_render_target(renderer, width, height);
+	return *texture != NULL;
 }
 
 bool wlf_gles_copy_begin(struct wlf_gles_copy_state *s) {
@@ -182,6 +195,24 @@ static bool end_blit(struct blit_state *s) {
 		glEnable(GL_SCISSOR_TEST);
 	}
 	return glGetError() == GL_NO_ERROR;
+}
+
+bool wlf_gles_blit_capture(struct wlf_gles_renderer *renderer,
+		struct wlf_gles_texture *dst, int height, const struct wlf_rect *box,
+		const pixman_region32_t *damage) {
+	struct blit_state state = {0};
+	bool ok = begin_blit(&state, 0, dst->tex);
+	if (ok) {
+		int count;
+		const pixman_box32_t *rects = pixman_region32_rectangles(damage, &count);
+		for (int i = 0; i < count; i++) {
+			const pixman_box32_t *r = &rects[i];
+			renderer->procs.glBlitFramebuffer(r->x1, height - r->y1, r->x2, height - r->y2,
+				r->x1 - box->x, r->y1 - box->y, r->x2 - box->x, r->y2 - box->y,
+				GL_COLOR_BUFFER_BIT, GL_NEAREST);
+		}
+	}
+	return end_blit(&state) && ok;
 }
 
 bool wlf_gles_blit(struct wlf_render_target_info *target,

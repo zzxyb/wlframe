@@ -42,6 +42,7 @@ struct wlf_gles_renderer {
 	struct wlf_egl *egl;      /**< EGL context used by this renderer. */
 	struct wlf_linked_list textures; /**< Owned wlf_gles_texture objects. */
 	GLuint blit_program; /**< GLES2 fallback for scaled and flipped copies. */
+	struct wlf_gles_blur *blur; /**< Reusable filter levels and programs. */
 	GLuint shadow_program; /**< Lazily linked shadow cache program. */
 	const char *exts_str;     /**< Raw GL extensions string returned by glGetString(GL_EXTENSIONS). */
 

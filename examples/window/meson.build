@@ -28,4 +28,7 @@ if is_linux
 			install: false,
 		)
 	endforeach
+
+	blur_test = executable('blur_test', 'blur_test.c', dependencies: [wlframe])
+	test('pixman_blur_blit', blur_test)
 endif

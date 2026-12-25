@@ -1,4 +1,4 @@
-#include "pass/pixman/blit.h"
+#include "pass/pixman/blur.h"
 #include "wlf/pass/pixman/render_target_info.h"
 #include "wlf/texture/pixman/texture.h"
 

@@ -1,3 +1,4 @@
+#include "pass/gles/blur.h"
 #include "pass/shadow.h"
 #include "wlf/renderer/gles/renderer.h"
 #include "wlf/utils/wlf_env.h"
@@ -16,6 +17,7 @@
 
 static void renderer_destroy(struct wlf_renderer *render) {
 	struct wlf_gles_renderer *renderer = wlf_gles_renderer_from_renderer(render);
+	wlf_gles_blur_finish(renderer->blur);
 	glDeleteProgram(renderer->blit_program);
 	if (renderer->shadow_program) {
 		glDeleteProgram(renderer->shadow_program);
