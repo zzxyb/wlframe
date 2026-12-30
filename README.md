@@ -18,6 +18,11 @@ the low-level pieces independently.
 > wlframe is under active development. The API is not stable yet and production
 > use is not recommended without pinning a known-good revision.
 
+## Community
+
+Join [#wlframe on Matrix](https://matrix.to/#/#wlframe_gui:matrix.org) to ask
+questions, share your projects, and discuss wlframe development.
+
 ## Screenshots
 
 ### Scene graph, text, shapes, and images
