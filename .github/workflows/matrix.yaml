@@ -1,0 +1,27 @@
+name: Matrix PR notifications
+
+on:
+  pull_request_target:
+    types: [opened, reopened, closed]
+
+permissions:
+  contents: read
+
+jobs:
+  notify:
+    if: github.repository == 'zzxyb/wlframe'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      # Only run the trusted base revision, never the PR head.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Send wlframe-bot notification
+        env:
+          MATRIX_HOMESERVER: ${{ secrets.MATRIX_HOMESERVER }}
+          MATRIX_ACCESS_TOKEN: ${{ secrets.MATRIX_ACCESS_TOKEN }}
+          MATRIX_ROOM_ID: ${{ secrets.MATRIX_ROOM_ID }}
+        run: python3 .github/scripts/matrix.py
