@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Notify Matrix of a GitHub pull request event."""
+"""Notify Matrix of a GitHub issue or pull request event."""
 
 import json
 import os
@@ -14,22 +14,24 @@ ICONS = {"opened": "🟢", "reopened": "🔵", "closed": "🔴", "merged": "🟣
 
 
 def message(event):
-    pr = event["pull_request"]
+    kind = "issue" if "issue" in event else "pull_request"
+    item = event[kind]
+    label = kind.replace("_", " ")
     action = event["action"]
-    if action == "closed" and pr["merged"]:
+    if action == "closed" and kind == "pull_request" and item["merged"]:
         action = "merged"
     icon = ICONS[action]
     actor = event["sender"]["login"]
-    number = pr["number"]
-    title = pr["title"]
-    link = pr["html_url"]
+    number = item["number"]
+    title = item["title"]
+    link = item["html_url"]
     return {
         "msgtype": "m.notice",
-        "body": f"{icon} [wlframe-bot] {actor} {action} pull request #{number}\n{title}\n{link}",
+        "body": f"{icon} [wlframe-bot] {actor} {action} {label} #{number}\n{title}\n{link}",
         "format": "org.matrix.custom.html",
         "formatted_body": (
             f"{icon} <strong>[wlframe-bot]</strong> {escape(actor)} {action} "
-            f"pull request <strong>#{number}</strong><br>"
+            f"{label} <strong>#{number}</strong><br>"
             f'<a href="{escape(link)}">{escape(title)}</a>'
         ),
     }

@@ -1,6 +1,8 @@
-name: Matrix PR notifications
+name: Matrix issue and PR notifications
 
 on:
+  issues:
+    types: [opened, reopened, closed]
   pull_request_target:
     types: [opened, reopened, closed]
 
