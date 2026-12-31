@@ -3,6 +3,7 @@
 
 import json
 import os
+import sys
 from html import escape
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
@@ -34,9 +35,51 @@ def message(event):
     }
 
 
+def fail(detail):
+    # Keep server-provided text inside a single GitHub Actions annotation.
+    detail = " ".join(detail.splitlines()).replace("%", "%25")
+    print(f"::error title=Matrix notification failed::{detail}", file=sys.stderr)
+    raise SystemExit(1)
+
+
+def http_failure(error, server, room, token):
+    try:
+        body = json.loads(error.read(8192))
+    except (ValueError, OSError, RecursionError):
+        body = None
+
+    detail = f"Matrix PUT m.room.message failed (HTTP {error.code})."
+    code = None
+    if isinstance(body, dict):
+        code = body.get("errcode")
+        for key in ("errcode", "error", "soft_logout", "retry_after_ms"):
+            value = body.get(key)
+            if isinstance(value, (str, bool, int)):
+                detail += f" {key}={value}"
+    else:
+        detail += " No readable Matrix JSON error. Check the homeserver URL and proxy."
+
+    if code == "M_UNKNOWN_TOKEN":
+        detail += " Verify MATRIX_ACCESS_TOKEN belongs to MATRIX_HOMESERVER and renew it if expired or revoked."
+    elif code == "M_MISSING_TOKEN":
+        detail += " Check that the reverse proxy forwards the Authorization header."
+    elif error.code == 401:
+        detail += " Check MATRIX_ACCESS_TOKEN, the homeserver URL and proxy authentication."
+    elif error.code == 403:
+        detail += " Check MATRIX_ROOM_ID, bot membership and permission to send messages."
+
+    for secret in (token, room, server):
+        detail = detail.replace(secret, "***").replace(quote(secret, safe=""), "***")
+    return detail[:1024]
+
+
 def send(payload, server, room, token, txn):
-    if not room.startswith("!") or not token or not server.startswith("https://"):
-        raise SystemExit("Check the Matrix room ID, access token and HTTPS server.")
+    if not room.startswith("!"):
+        fail("MATRIX_ROOM_ID must be a room ID starting with !")
+    if not server.startswith("https://"):
+        fail("MATRIX_HOMESERVER must start with https://")
+    if not token or any(c.isspace() for c in token):
+        fail("Set MATRIX_ACCESS_TOKEN to the raw token without whitespace or a Bearer prefix.")
     room = quote(room, safe="")
     request = Request(
         f"{server.rstrip('/')}/_matrix/client/v3/rooms/{room}/send/m.room.message/{txn}",
@@ -46,7 +89,7 @@ def send(payload, server, room, token, txn):
     )
     with urlopen(request, timeout=30) as response:
         if not json.load(response).get("event_id"):
-            raise SystemExit("Matrix did not return an event ID")
+            fail("Matrix did not return an event ID")
 
 
 def main():
@@ -61,9 +104,11 @@ def main():
     try:
         send(payload, server, room, token, txn)
     except HTTPError as error:
-        raise SystemExit(f"Matrix HTTP {error.code}: {error.reason}") from None
+        fail(http_failure(error, server, room, token))
     except (URLError, TimeoutError) as error:
-        raise SystemExit(f"Matrix connection failed: {error}") from None
+        fail(f"Matrix connection failed: {error}")
+    except (ValueError, AttributeError):
+        fail("Invalid Matrix request URL or JSON response. Check MATRIX_HOMESERVER.")
     print("Matrix notification sent.")
 
 

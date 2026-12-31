@@ -14,7 +14,7 @@ jobs:
     timeout-minutes: 2
     steps:
       # Only run the trusted base revision, never the PR head.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
